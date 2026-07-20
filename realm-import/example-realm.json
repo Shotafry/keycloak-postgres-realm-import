@@ -1,0 +1,52 @@
+{
+  "realm": "example-realm",
+  "enabled": true,
+  "displayName": "Example Realm",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "user",
+        "description": "Rol estandar para usuarios finales de la aplicacion"
+      },
+      {
+        "name": "admin",
+        "description": "Rol con permisos de administracion dentro de la aplicacion"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "demo",
+      "enabled": true,
+      "email": "demo@example.com",
+      "firstName": "Demo",
+      "lastName": "User",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo_2025!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["user", "default-roles-example-realm"]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "example-client",
+      "name": "Example Client",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:3000/*"],
+      "webOrigins": ["http://localhost:3000"]
+    }
+  ]
+}
