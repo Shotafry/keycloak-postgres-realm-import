@@ -1,76 +1,76 @@
-# Keycloak + PostgreSQL — importación declarativa de un realm
+![Keycloak](assets/banner.svg)
 
-Stack de Docker Compose que levanta **Keycloak** respaldado por **PostgreSQL** e importa
-automáticamente un realm completo (roles, usuarios y un cliente) desde un archivo JSON en el
-arranque, usando la flag nativa `--import-realm` de Keycloak. Sin pasos manuales tras el `docker
-compose up`: base de datos, esquema y realm quedan listos en un solo comando.
+# Keycloak con importación automática de realm
 
-## Arquitectura
+Entorno de desarrollo con Keycloak y PostgreSQL en Docker Compose. Al arrancar por primera vez importa un realm completo, con sus roles, usuarios y clientes, desde un fichero JSON. Permite tener el mismo proveedor de identidad en cualquier equipo sin configurarlo a mano.
 
-```
-docker-compose.yml
-├── postgres   → PostgreSQL 16, credenciales por variables de entorno, volumen persistente
-└── keycloak   → Keycloak 25, conectado a postgres vía JDBC, importa ./realm-import/*.json
-```
+## Servicios
 
-- **`postgres`** usa la imagen oficial `postgres:16-alpine`, define `POSTGRES_DB` /
-  `POSTGRES_USER` / `POSTGRES_PASSWORD` por entorno, y persiste los datos en un volumen con nombre
-  (`postgres_data`) para que sobrevivan a un `docker compose down` sin `-v`.
-- **`keycloak`** usa la imagen oficial `quay.io/keycloak/keycloak:25.0`. Se conecta a Postgres con
-  `KC_DB=postgres` y `KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak`, y monta la carpeta
-  `./realm-import` en `/opt/keycloak/data/import` para que `--import-realm` la procese al arrancar.
-- `depends_on` con `condition: service_healthy` obliga a Keycloak a esperar a que Postgres pase su
-  `healthcheck` (`pg_isready`) antes de arrancar, evitando fallos de conexión por arranque en
-  carrera.
-- Ambos servicios llevan `restart: unless-stopped`, para que se recuperen solos ante un fallo o un
-  reinicio del host.
+| Servicio | Imagen | Función |
+| --- | --- | --- |
+| `keycloak` | `quay.io/keycloak/keycloak:26.8` | Servidor de identidad. Importa los ficheros de `realm-import/` |
+| `postgres` | `postgres:17-alpine` | Base de datos, con un volumen persistente |
 
-## Cómo ejecutarlo
+Keycloak arranca cuando PostgreSQL ya acepta conexiones. Solo es accesible desde el propio equipo, y la base de datos no publica ningún puerto.
+
+## Instalación
+
+Requiere [Docker](https://docs.docker.com/engine/install/) con Compose.
 
 ```bash
+git clone https://github.com/Shotafry/keycloak-postgres-realm-import.git
+cd keycloak-postgres-realm-import
+cp .env.example .env      # cambia las contraseñas
 docker compose up -d
-docker compose logs -f keycloak   # comprobar que no hay errores de importación
 ```
 
-En los logs de Keycloak debe aparecer:
+El registro confirma la importación:
 
+```bash
+docker compose logs keycloak | grep -i import
 ```
-Realm 'example-realm' imported
-Import finished successfully
+
+## Uso
+
+| Página | Dirección | Usuario |
+| --- | --- | --- |
+| Administración | <http://localhost:8080/admin/> | El de `.env` |
+| Cuenta de usuario | <http://localhost:8080/realms/example-realm/account/> | `demo` |
+
+La contraseña del usuario `demo` es `Demo_2025!`. El puerto se cambia con `KEYCLOAK_PORT` en `.env`.
+
+## Realm de ejemplo
+
+El fichero [`realm-import/example-realm-realm.json`](realm-import/example-realm-realm.json) contiene:
+
+| Elemento | Valor |
+| --- | --- |
+| Realm | `example-realm` |
+| Roles | `user` y `admin` |
+| Usuario | `demo`, con el rol `user` |
+| Cliente | `example-client`, público, con OpenID Connect |
+
+Para usar un realm propio, sustituye ese fichero por el tuyo. El nombre tiene que ser `<realm>-realm.json`: si no coincide con el realm que contiene, Keycloak no arranca.
+
+Keycloak solo importa los realms que todavía no existen, así que para repetir la importación hay que borrar los datos:
+
+```bash
+docker compose down -v
+docker compose up -d
 ```
 
-Consola de administración: <http://localhost:8080/admin/> — usuario `admin`, contraseña
-`admin_2025!` (ver `docker-compose.yml`).
+## Capturas
 
-## El realm importado (`realm-import/example-realm.json`)
+| Realm importado | Usuario importado | Inicio de sesión |
+| --- | --- | --- |
+| ![Realm en la consola de administración](screenshots/01-realm-example-realm-importado.png) | ![Usuario demo en la consola](screenshots/02-usuario-demo-importado.png) | ![Cuenta del usuario demo](screenshots/03-login-usuario-demo-exitoso.png) |
 
-Configuración mínima pero funcional:
+## Producción
 
-- Realm `example-realm`.
-- Roles: `user`, `admin`.
-- Usuario `demo` / `Demo_2025!`, con el rol `user`.
-- Cliente público `example-client` (OpenID Connect, Standard Flow + Direct Access Grants).
+Este entorno usa el modo de desarrollo de Keycloak, sin TLS. Para producción hacen falta la orden `start`, un certificado, un nombre de dominio fijo y las contraseñas en un gestor de secretos.
 
-## Verificación
+---
 
-1. **Realm importado y accesible desde la consola:**
+La actualización de diciembre de 2026 y este README están hechos con ayuda de IA y revisados por mí.
 
-   ![Realm example-realm importado](screenshots/01-realm-example-realm-importado.png)
-
-2. **Usuario `demo` presente tras la importación:**
-
-   ![Usuario demo importado](screenshots/02-usuario-demo-importado.png)
-
-3. **Login end-to-end funcionando** (usuario `demo` autenticándose contra el realm importado, a
-   través de Keycloak conectado a PostgreSQL):
-
-   ![Login de demo exitoso](screenshots/03-login-usuario-demo-exitoso.png)
-
-## Notas
-
-- Pensado para desarrollo/evaluación (`start-dev`): sin TLS ni base de datos externa gestionada.
-  Para producción habría que usar `start`, certificados, y externalizar `KC_DB_URL` /
-  `KC_DB_PASSWORD` a secretos en lugar de variables en claro en el compose.
-- El puerto de Postgres se expone en `5433` en el host (`5433:5432`) para no chocar con otras
-  instancias de Postgres que puedan estar corriendo en el mismo equipo; internamente Keycloak sigue
-  hablando con Postgres por el puerto `5432` de la red interna de Docker.
+Bray Lozano - [braylozano.com](https://braylozano.com)
